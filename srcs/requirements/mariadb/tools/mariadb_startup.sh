@@ -7,14 +7,13 @@ if [ ! -d "/var/lib/mysql/$MYSQL_DATABASE" ]; then
     # Initialise les fichiers de base de données
     mysql_install_db --user=mysql --datadir=/var/lib/mysql
 
-    # On lance MySQL temporairement en tâche de fond (&)
+    # On lance MySQL temporairement en tâche de fond
     /usr/bin/mysqld --user=mysql --datadir=/var/lib/mysql &
 
     # On attend que le serveur soit prêt (ping)
     sleep 5
 
     # --- C'est ICI qu'on crée l'utilisateur et le mot de passe ---
-    # On utilise les variables d'env que tu passeras dans le 'docker run'
 
     echo "Création de la configuration SQL..."
 
@@ -41,4 +40,4 @@ fi
 
 # On lance le vrai serveur en premier plan (pour que le conteneur ne quitte pas)
 # --bind-address=0.0.0.0 permet d'accepter les connexions venant d'Adminer (hors localhost)
-exec /usr/bin/mysqld --user=mysql --datadir=/var/lib/mysql --bind-address=0.0.0.0
+exec /usr/bin/mysqld --user=mysql --datadir=/var/lib/mysql #--bind-address=0.0.0.0
