@@ -9,6 +9,8 @@ RUN		chmod +x /tmp/website_script.sh
 WORKDIR /app
 
 COPY 	/conf/server.js .
+COPY 	/conf/index.html .
+COPY 	/conf/styles.css .
 
 EXPOSE	3000
 
