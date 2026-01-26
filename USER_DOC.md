@@ -349,27 +349,27 @@ Tous les credentials sont centralisés dans :
 
 ```bash
 # Configuration du domaine
-DOMAIN_NAME=lomont.42.fr
+DOMAIN_NAME=
 
 # Base de données MariaDB
-MYSQL_ROOT_PASSWORD=root_password_secret123
-MYSQL_DATABASE=wordpress_db
-MYSQL_USER=wp_user
-MYSQL_PASSWORD=wp_password_secure456
+MYSQL_ROOT_PASSWORD=
+MYSQL_DATABASE=
+MYSQL_USER=
+MYSQL_PASSWORD=
 
 # WordPress - Administrateur principal
-WP_ADMIN_USER=admin
-WP_ADMIN_PASSWORD=admin_secure_pass789
-WP_ADMIN_EMAIL=admin@lomont.42.fr
+WP_ADMIN_USER=
+WP_ADMIN_PASSWORD=
+WP_ADMIN_EMAIL=
 
 # WordPress - Utilisateur secondaire
-WP_USER=user
-WP_USER_PASSWORD=user_password123
-WP_USER_EMAIL=user@lomont.42.fr
+WP_USER=
+WP_USER_PASSWORD=
+WP_USER_EMAIL=
 
 # FTP (Bonus)
-FTP_USER=ftpuser
-FTP_PASSWORD=ftp_secure_pass321
+FTP_USER=
+FTP_PASSWORD=
 
 # Mode bonus
 BONUS="false"  # "true" pour activer le mode bonus
