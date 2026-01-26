@@ -3,10 +3,10 @@
 #                                                         :::      ::::::::    #
 #    Makefile                                           :+:      :+:    :+:    #
 #                                                     +:+ +:+         +:+      #
-#    By: GitHub Copilot <copilot@42.fr>             +#+  +:+       +#+         #
+#    By: lomont <lomont@student.42.fr>              +#+  +:+       +#+         #
 #                                                 +#+#+#+#+#+   +#+            #
 #    Created: 2025/12/01 12:00:00 by copilot           #+#    #+#              #
-#    Updated: 2025/12/01 12:00:00 by copilot          ###   ########.fr        #
+#    Updated: 2026/01/26 09:55:46 by lomont           ###   ########.fr        #
 #                                                                              #
 # **************************************************************************** #
 
@@ -60,7 +60,7 @@ bonus: setup_dirs set_bonus_true
 	@$(COMPOSE) --profile bonus up -d --remove-orphans
 	@echo "$(GREEN)✅ Inception (Bonus) is up and running!$(RESET)"
 	@echo "$(CYAN)🌐 Website: https://lomont.42.fr$(RESET)"
-	@echo "$(CYAN)📊 Adminer: http://lomont.42.fr/8080"
+	@echo "$(CYAN)📊 Adminer: http://lomont.42.fr:8080"
 	@echo "$(CYAN)🐳 Portainer: http://lomont.42.fr:9001$(RESET)"
 	@echo "$(CYAN)🌐 Static Site: https://lomont.42.fr/website$(RESET)"
 
@@ -93,14 +93,14 @@ down:
 
 clean: down
 	@echo "$(YELLOW)🧹 Cleaning unused objects...$(RESET)"
-	@docker system prune -af
+	@docker system prune -a
 	@echo "$(GREEN)✅ Clean complete.$(RESET)"
 
 fclean: down
 	@echo "\n$(RED)$(BOLD)💥 Destroying everything (Images, Volumes, Networks)...$(RESET)"
 	$(call loading_bar)
 	@$(COMPOSE) down -v --rmi all --remove-orphans
-	@docker system prune -af --volumes
+	@docker system prune -a --volumes
 	@echo "$(RED)🗑️  Deleting data directories...$(RESET)"
 	@sudo rm -rf $(DATA_DIR)/*
 	@echo "$(GREEN)✅ System reset to zero.$(RESET)"
