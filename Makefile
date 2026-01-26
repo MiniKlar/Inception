@@ -6,7 +6,7 @@
 #    By: lomont <lomont@student.42.fr>              +#+  +:+       +#+         #
 #                                                 +#+#+#+#+#+   +#+            #
 #    Created: 2025/12/01 12:00:00 by copilot           #+#    #+#              #
-#    Updated: 2026/01/26 09:55:46 by lomont           ###   ########.fr        #
+#    Updated: 2026/01/26 10:40:23 by lomont           ###   ########.fr        #
 #                                                                              #
 # **************************************************************************** #
 
@@ -93,14 +93,14 @@ down:
 
 clean: down
 	@echo "$(YELLOW)🧹 Cleaning unused objects...$(RESET)"
-	@docker system prune -a
+	@docker system prune -af
 	@echo "$(GREEN)✅ Clean complete.$(RESET)"
 
 fclean: down
 	@echo "\n$(RED)$(BOLD)💥 Destroying everything (Images, Volumes, Networks)...$(RESET)"
 	$(call loading_bar)
 	@$(COMPOSE) down -v --rmi all --remove-orphans
-	@docker system prune -a --volumes
+	@docker system prune -af --volumes
 	@echo "$(RED)🗑️  Deleting data directories...$(RESET)"
 	@sudo rm -rf $(DATA_DIR)/*
 	@echo "$(GREEN)✅ System reset to zero.$(RESET)"
