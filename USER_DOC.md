@@ -75,7 +75,7 @@ L'infrastructure utilise une architecture microservices où chaque composant est
   - Reverse proxy vers WordPress et autres services
   - Gestion des certificats SSL
 - **Port** : 443 (HTTPS)
-- **Protocoles** : TLSv1.2, TLSv1.3
+- **Protocoles** : TLSv1.3
 
 #### 2. **WordPress** - CMS (Content Management System)
 - **Rôle** : Plateforme de gestion de contenu web
