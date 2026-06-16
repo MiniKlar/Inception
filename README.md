@@ -1,149 +1,225 @@
-*This project has been created as part of the 42 curriculum by lomont.*
+# Inception
 
-## Description
+> A small, production-like infrastructure built from scratch with **Docker** and **Docker Compose** — every service runs in its own container, built from its own Dockerfile, behind a single TLS entrypoint.
+>
+> Une petite infrastructure « comme en production », construite de zéro avec **Docker** et **Docker Compose** — chaque service tourne dans son propre conteneur, bâti depuis son propre Dockerfile, derrière un unique point d'entrée TLS.
 
-**Inception** is a 42 system administration / DevOps project focused on building a small, production-like infrastructure using **Docker** and **Docker Compose**.
+*42 project — by lomont.*
 
-The goal is to understand how services are containerized, configured, and connected together: you create a dedicated Docker network, persistent volumes, environment-driven configuration, and you orchestrate multiple containers so they work as a cohesive stack.
+---
 
-In this implementation, the core stack typically includes:
+## 🇬🇧 English
 
-- **Nginx** as the entrypoint (reverse proxy) serving the website over **TLS/HTTPS**
-- **WordPress** running with **PHP-FPM** for the application layer
-- **MariaDB** as the database backend
+### Principle
 
-Depending on the “bonus” setup, additional services can be provided (e.g. Redis caching, Adminer, Portainer, vsftpd, and a small website), all still managed through Compose and isolated via the project network.
+The goal is to set up a multi-service web stack entirely with Docker, **without using any ready-made images from Docker Hub** for the core services: each container is built from a local `Dockerfile` based on `alpine:3.22`.
 
-### Project sources (what’s included)
+The mandatory stack is **NGINX + WordPress (php-fpm) + MariaDB**:
 
-- `Makefile`: developer entrypoints (`make up`, `make bonus`, `make down`, …) and local data directory creation under `/home/lomont/data`.
-- `srcs/docker-compose.yml`: service orchestration, network definition (`inception`), and volume definitions.
-- `srcs/requirements/*`: one build context per service, each containing a `Dockerfile` plus:
-	- `conf/`: runtime configuration (e.g. Nginx virtual host, MariaDB config, PHP-FPM pool config)
-	- `tools/`: container startup scripts (e.g. DB init, WordPress install via WP-CLI, TLS certificate generation)
+- **NGINX** is the only entrypoint, exposing port **443** over **TLS (TLSv1.3)**.
+- It forwards PHP requests to **WordPress** running with **php-fpm** (listening on `:9000`).
+- WordPress stores its data in **MariaDB**.
 
-### Main design choices
+All services live on a dedicated **bridge network** (`inception`) and talk to each other by service name (e.g. WordPress connects to `mariadb`, NGINX forwards to `wordpress:9000`). Data is persisted through **volumes** so it survives container rebuilds. Configuration is **environment-driven** through a single `srcs/.env` file (`env_file:`).
 
-- **Custom images per service**: each container is built from a local `Dockerfile` (Alpine-based), rather than using only prebuilt images.
-- **Single reverse proxy entrypoint**: Nginx exposes `443` and routes requests to WordPress (and to the bonus website when enabled).
-- **Isolated internal network**: services communicate through the Docker bridge network (`inception`) using service names (e.g. WordPress connects to `mariadb`).
-- **Persistence through volumes**: database and WordPress files are persisted via volumes bound to `/home/lomont/data/...` so data survives container rebuilds.
-- **Environment-driven configuration**: runtime values (DB credentials, domain, WP users, bonus toggle) are injected from `srcs/.env` via Compose `env_file`.
-- **Bonus services behind a Compose profile**: optional containers are started only in bonus mode (`--profile bonus`).
+Optional **bonus** services (Redis, vsftpd, a small Node.js website, Portainer, Adminer) are gated behind a Compose **profile** and started only in bonus mode.
 
-### Comparisons (and what is used here)
+### Architecture
 
-#### Virtual Machines vs Docker
+Defined in [`srcs/docker-compose.yml`](srcs/docker-compose.yml). Every image is built from a local Dockerfile under `srcs/requirements/`.
 
-- **Virtual Machines (VMs)** virtualize *hardware* and run a full guest OS per VM: stronger isolation boundaries, but heavier (boot time, RAM/disk usage, slower iteration).
-- **Docker containers** virtualize at the *OS level* (process isolation): lighter and faster to build/run, ideal for composing small services.
-- **Choice in this project**: Docker/Compose is used to reproduce a “mini-infra” quickly and deterministically (rebuildable images + declarative orchestration).
+#### Mandatory services
 
-#### Secrets vs Environment Variables
+| Service | Role | Base image | Published port | Volume |
+|---|---|---|---|---|
+| **nginx** | Reverse proxy / single entrypoint, TLS termination | `alpine:3.22` | `443:443` | `wordpress_data` → `/var/www/html` |
+| **wordpress** | Application layer (WordPress + php-fpm) | `alpine:3.22` | `9000:9000` | `wordpress_data` → `/var/www/html` |
+| **mariadb** | Database backend | `alpine:3.22` | `3306:3306` | `mariadb_data` → `/var/lib/mysql` |
 
-- **Environment variables** are simple and portable for local/dev setups, but can leak via logs, process listings, shell history, or misconfigured exports.
-- **Docker secrets** (or an external secret manager) are designed for sensitive data: scoped access, not baked into images, typically mounted as files with tighter controls.
-- **Choice in this project**: credentials are provided through `srcs/.env` (env vars). This matches the project’s educational scope; in production, prefer secrets.
+#### Bonus services (Compose profile `bonus`)
 
-#### Docker Network vs Host Network
+| Service | Role | Base image | Published port | Volume |
+|---|---|---|---|---|
+| **redis** | Cache for WordPress | `alpine:3.22` | `6379:6379` | — |
+| **vsftpd** | FTP access to the WordPress files | `alpine:3.22` | `21:21`, `21100-21110` | `wordpress_data` → `/wordpress` |
+| **website** | Small static site served by Node.js (port 3000) | `alpine:3.22` | — (proxied via NGINX) | — |
+| **portainer** | Docker management UI | `alpine:3.22` | `9001:9000` | `/var/run/docker.sock` |
+| **adminer** | Web-based database manager | `alpine:3.22` | `8080:8080` | — |
 
-- **Docker bridge networks** provide service isolation and internal DNS (service-name discovery), and let you expose only the ports you need to the host.
-- **Host networking** puts containers directly on the host network stack: fewer layers, but less isolation and higher risk of port conflicts / accidental exposure.
-- **Choice in this project**: a dedicated bridge network (`inception`) is used; only the entrypoints are published (e.g. `443`, and bonus ports like `8080`/`9001`).
+#### Network & volumes
 
-#### Docker Volumes vs Bind Mounts
+- **Network:** `inception` — a `bridge` network shared by all services.
+- **Volumes:** `mariadb_data` and `wordpress_data` are `local` volumes bound (`driver_opts: type: none, o: bind`) to host directories under `/home/lomont/data/` so the data is persistent and directly visible on the host.
 
-- **Docker volumes** are managed by Docker (lifecycle, drivers) and are generally the default choice for persistence.
-- **Bind mounts** map a specific host path into the container: transparent and easy to inspect, but host-path dependent and can cause permission/ownership issues.
-- **Choice in this project**: volumes are configured with `driver_opts` to bind to fixed host directories (`/home/lomont/data/mariadb` and `/home/lomont/data/wordpress`) so data is persistent and directly visible on the host.
+### Requirements
 
-## Instructions
-
-### Prerequisites
-
-- Docker and Docker Compose (v2): `docker`, `docker compose`
-- GNU Make: `make`
-
-### Hostname
-
-This setup expects the domain `lomont.42.fr` (also used in the generated TLS certificate). Add it to your hosts file:
+- **Docker** and **Docker Compose v2** (`docker`, `docker compose`)
+- **GNU Make** (`make`)
+- A **hosts entry** so the domain resolves locally:
 
 ```bash
 sudo sh -c 'echo "127.0.0.1 lomont.42.fr" >> /etc/hosts'
 ```
 
-### Environment file
+- An **environment file** at `srcs/.env` (not committed — it is git-ignored). It must define the values consumed by the services: the `BONUS` toggle, the domain, the MariaDB database/user/passwords, the WordPress admin and secondary user, and the FTP credentials for the bonus. **No secret is stored in this repository** — you provide your own `srcs/.env`.
 
-Create `srcs/.env` and fill in the variables used by MariaDB/WordPress (and bonus services). Minimal example:
+### Build & Run
 
-```dotenv
-BONUS="false"
+The [`Makefile`](Makefile) wraps `docker compose` and creates the host data directories automatically.
 
-DOMAIN="lomont.42.fr"
-WEBSITE_NAME="Inception"
+```bash
+# Mandatory stack: NGINX + WordPress + MariaDB
+make up        # or simply: make
 
-MYSQL_DATABASE="wordpress"
-MYSQL_USER="wp_user"
-MYSQL_PASSWORD="wp_password"
-MYSQL_ROOT_PASSWORD="root_password"
+# Bonus stack: also starts Redis, vsftpd, website, Portainer, Adminer
+make bonus
 
-WP_ADMIN_USER="admin"
-WP_ADMIN_PASSWORD="admin_password"
-WP_ADMIN_EMAIL="admin@example.com"
+# Stop all containers (mandatory + bonus)
+make down
 
-WP_USER_LOGIN="author"
-WP_USER_PASSWORD="author_password"
-WP_USER_EMAIL="author@example.com"
+# Follow logs / show container status
+make logs
+make status
 
-# Bonus (only required if you use `make bonus`)
-FTP_USER="ftpuser"
-FTP_PASSWORD="ftppassword"
+# Prune unused Docker objects (implies down)
+make clean
+
+# Full reset: remove images, volumes, networks and wipe /home/lomont/data/*
+make fclean
+
+# fclean then rebuild
+make re
 ```
 
-### Build & run
+Equivalent without Make:
 
-- Mandatory stack (Nginx + WordPress + MariaDB): `make up`
-- Bonus stack (adds Redis, Adminer, Portainer, vsftpd, website): `make bonus`
+```bash
+docker compose -f srcs/docker-compose.yml up -d                  # mandatory
+docker compose -f srcs/docker-compose.yml --profile bonus up -d  # bonus
+```
 
-URLs after startup:
+Once up, access the site over HTTPS (self-signed certificate, so accept the browser warning):
 
-- WordPress: `https://lomont.42.fr`
-- Bonus: Adminer `http://lomont.42.fr:8080`, Portainer `http://lomont.42.fr:9001`, website `https://lomont.42.fr/website`
+- **WordPress:** https://lomont.42.fr
+- **Static website (bonus):** https://lomont.42.fr/website
+- **Adminer (bonus):** http://lomont.42.fr:8080
+- **Portainer (bonus):** http://lomont.42.fr:9001
 
-### Stop / clean
+### What I learned
 
-- Stop containers: `make down`
-- Follow logs: `make logs`
-- Show status: `make status`
-- Prune Docker objects: `make clean`
-- Full reset (removes images/volumes and deletes `/home/lomont/data/*`): `make fclean`
+- **Containerization** — isolating each service into its own lightweight container instead of one monolithic machine.
+- **Docker & Dockerfiles** — building custom images from `alpine`, installing and configuring services, and writing entrypoint scripts to start them cleanly.
+- **Docker Compose** — declaratively orchestrating multiple services, with `depends_on`, `env_file`, `restart`, and Compose **profiles** for the optional bonus.
+- **Volumes & persistence** — keeping database and WordPress data alive across rebuilds with host-bound volumes.
+- **Docker networking** — using a dedicated bridge network and service-name DNS resolution instead of hardcoded IPs.
+- **TLS & NGINX** — terminating HTTPS (TLSv1.3) at a single reverse proxy and forwarding PHP traffic to php-fpm via FastCGI.
+- **Service separation** — splitting NGINX, the application, and the database into independent, replaceable units (each its own image, its own responsibility).
 
-## Resources
+---
 
-### Documentation / references
+## 🇫🇷 Français
 
-- Docker (official docs): https://docs.docker.com/
-- Docker Compose (official docs): https://docs.docker.com/compose/
-- Compose file specification: https://compose-spec.io/
-- Docker volumes (bind mounts vs named volumes): https://docs.docker.com/storage/
-- Docker networking: https://docs.docker.com/network/
+### Principe
 
-- Nginx (official docs): https://nginx.org/en/docs/
-- Nginx TLS/SSL termination basics: https://nginx.org/en/docs/http/configuring_https_servers.html
+L'objectif est de mettre en place une stack web multi-services entièrement avec Docker, **sans utiliser d'images toutes faites de Docker Hub** pour les services principaux : chaque conteneur est construit depuis un `Dockerfile` local basé sur `alpine:3.22`.
 
-- WordPress (official docs): https://wordpress.org/documentation/
-- WP-CLI (official docs): https://developer.wordpress.org/cli/commands/
+La stack obligatoire est **NGINX + WordPress (php-fpm) + MariaDB** :
 
-- MariaDB (official docs): https://mariadb.com/kb/en/documentation/
+- **NGINX** est l'unique point d'entrée, exposé sur le port **443** en **TLS (TLSv1.3)**.
+- Il transmet les requêtes PHP à **WordPress** lancé avec **php-fpm** (à l'écoute sur `:9000`).
+- WordPress stocke ses données dans **MariaDB**.
 
-- OpenSSL command reference (man pages): https://www.openssl.org/docs/manmaster/man1/
+Tous les services partagent un **réseau bridge** dédié (`inception`) et se joignent par nom de service (ex. WordPress se connecte à `mariadb`, NGINX redirige vers `wordpress:9000`). Les données sont conservées grâce à des **volumes** qui survivent aux reconstructions de conteneurs. La configuration est **pilotée par l'environnement** via un unique fichier `srcs/.env` (`env_file:`).
 
-- Alpine Linux (official website): https://alpinelinux.org/
-- Alpine package repositories (wiki/docs): https://wiki.alpinelinux.org/wiki/Repositories
+Les services **bonus** optionnels (Redis, vsftpd, un petit site Node.js, Portainer, Adminer) sont placés derrière un **profil** Compose et ne démarrent qu'en mode bonus.
 
-### How AI was used
+### Architecture
 
-This project may have used AI assistance during development. For transparency, here is what was done with AI in this repository:
+Définie dans [`srcs/docker-compose.yml`](srcs/docker-compose.yml). Chaque image est construite depuis un Dockerfile local sous `srcs/requirements/`.
 
-- Documentation: AI (GitHub Copilot / GPT-5.2) was used to draft and refine parts of this `README.md` (Description, Instructions, and Resources) based on the actual `Makefile` and `docker-compose.yml` present in the project.
-- Validation: All commands, URLs, and environment variables documented here were cross-checked against the project files and should be validated by running `make up` / `make bonus`.
+#### Services obligatoires
+
+| Service | Rôle | Image de base | Port publié | Volume |
+|---|---|---|---|---|
+| **nginx** | Reverse proxy / point d'entrée unique, terminaison TLS | `alpine:3.22` | `443:443` | `wordpress_data` → `/var/www/html` |
+| **wordpress** | Couche applicative (WordPress + php-fpm) | `alpine:3.22` | `9000:9000` | `wordpress_data` → `/var/www/html` |
+| **mariadb** | Base de données | `alpine:3.22` | `3306:3306` | `mariadb_data` → `/var/lib/mysql` |
+
+#### Services bonus (profil Compose `bonus`)
+
+| Service | Rôle | Image de base | Port publié | Volume |
+|---|---|---|---|---|
+| **redis** | Cache pour WordPress | `alpine:3.22` | `6379:6379` | — |
+| **vsftpd** | Accès FTP aux fichiers WordPress | `alpine:3.22` | `21:21`, `21100-21110` | `wordpress_data` → `/wordpress` |
+| **website** | Petit site statique servi par Node.js (port 3000) | `alpine:3.22` | — (proxifié par NGINX) | — |
+| **portainer** | Interface de gestion Docker | `alpine:3.22` | `9001:9000` | `/var/run/docker.sock` |
+| **adminer** | Gestionnaire de base de données web | `alpine:3.22` | `8080:8080` | — |
+
+#### Réseau et volumes
+
+- **Réseau :** `inception` — un réseau `bridge` partagé par tous les services.
+- **Volumes :** `mariadb_data` et `wordpress_data` sont des volumes `local` montés (`driver_opts: type: none, o: bind`) sur des répertoires hôtes sous `/home/lomont/data/`, pour que les données soient persistantes et directement visibles sur la machine hôte.
+
+### Prérequis
+
+- **Docker** et **Docker Compose v2** (`docker`, `docker compose`)
+- **GNU Make** (`make`)
+- Une **entrée hosts** pour que le domaine résolve en local :
+
+```bash
+sudo sh -c 'echo "127.0.0.1 lomont.42.fr" >> /etc/hosts'
+```
+
+- Un **fichier d'environnement** `srcs/.env` (non versionné — il est ignoré par git). Il doit définir les valeurs utilisées par les services : le booléen `BONUS`, le domaine, la base/l'utilisateur/les mots de passe MariaDB, l'admin et l'utilisateur secondaire WordPress, et les identifiants FTP du bonus. **Aucun secret n'est stocké dans ce dépôt** — vous fournissez votre propre `srcs/.env`.
+
+### Compilation & Lancement
+
+Le [`Makefile`](Makefile) encapsule `docker compose` et crée automatiquement les répertoires de données sur l'hôte.
+
+```bash
+# Stack obligatoire : NGINX + WordPress + MariaDB
+make up        # ou simplement : make
+
+# Stack bonus : démarre aussi Redis, vsftpd, website, Portainer, Adminer
+make bonus
+
+# Arrêter tous les conteneurs (obligatoire + bonus)
+make down
+
+# Suivre les logs / afficher l'état des conteneurs
+make logs
+make status
+
+# Nettoyer les objets Docker inutilisés (implique down)
+make clean
+
+# Réinitialisation complète : supprime images, volumes, réseaux et vide /home/lomont/data/*
+make fclean
+
+# fclean puis reconstruction
+make re
+```
+
+Équivalent sans Make :
+
+```bash
+docker compose -f srcs/docker-compose.yml up -d                  # obligatoire
+docker compose -f srcs/docker-compose.yml --profile bonus up -d  # bonus
+```
+
+Une fois lancé, accédez au site en HTTPS (certificat auto-signé, acceptez l'avertissement du navigateur) :
+
+- **WordPress :** https://lomont.42.fr
+- **Site statique (bonus) :** https://lomont.42.fr/website
+- **Adminer (bonus) :** http://lomont.42.fr:8080
+- **Portainer (bonus) :** http://lomont.42.fr:9001
+
+### Ce que ça m'a apporté
+
+- **La conteneurisation** — isoler chaque service dans son propre conteneur léger plutôt qu'une seule machine monolithique.
+- **Docker & les Dockerfiles** — construire des images sur mesure depuis `alpine`, installer et configurer les services, écrire des scripts d'entrypoint pour les démarrer proprement.
+- **Docker Compose** — orchestrer plusieurs services de façon déclarative, avec `depends_on`, `env_file`, `restart`, et les **profils** Compose pour le bonus optionnel.
+- **Volumes & persistance** — garder les données de la base et de WordPress en vie à travers les reconstructions grâce à des volumes montés sur l'hôte.
+- **Les réseaux Docker** — utiliser un réseau bridge dédié et la résolution DNS par nom de service au lieu d'IP en dur.
+- **TLS & NGINX** — terminer le HTTPS (TLSv1.3) sur un unique reverse proxy et transmettre le trafic PHP au php-fpm via FastCGI.
+- **La séparation des services** — découper NGINX, l'application et la base en unités indépendantes et remplaçables (chacune son image, chacune sa responsabilité).
